@@ -139,7 +139,7 @@ test("CDP bridge trusts only the installed Codex listener and same-port loopback
   assert.match(source, /\["127\.0\.0\.1", "::1", "localhost"\]/);
   assert.match(source, /Number\(url\.port\) === port/);
   assert.match(source, /redirect: "error"/);
-  assert.match(source, /if \(verifyListener\) assertTrustedCdpListener\(port\)/);
+  assert.match(source, /if \(verifyListener\) await assertTrustedCdpListener\(port\)/);
 });
 
 test("CDP bridge never treats the Better Codex Web UI as a desktop renderer", () => {
