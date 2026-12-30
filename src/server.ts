@@ -1,3 +1,4 @@
+import { desktopMultiRootProjects, recentMultiRootStarts } from "./multi-root.js";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -516,10 +517,16 @@ function codexProjectTimestamp(value: unknown) {
 
 function syncCodexProjects(store: Store) {
   try {
-    const state = JSON.parse(readFileSync(codexStatePath, "utf8")) as Record<string, unknown>;
-    const projects = state["local-projects"];
-    if (!projects || typeof projects !== "object" || Array.isArray(projects)) return;
+    const state = existsSync(codexStatePath) ? JSON.parse(readFileSync(codexStatePath, "utf8")) as Record<string, unknown> : {};
+    const local = state["local-projects"];
+    const projects: Record<string, unknown> = local && typeof local === "object" && !Array.isArray(local) ? { ...local } : {};
     const existing = new Map(store.listProjects().filter(project => project.external_id).map(project => [project.external_id!, project] as const));
+    for (const [legacyId, entry] of desktopMultiRootProjects()) {
+      if (legacyId !== entry.legacyId) continue;
+      const key = existing.has(entry.id) ? entry.id : legacyId;
+      if (key !== legacyId) delete projects[legacyId];
+      projects[key] = entry.project;
+    }
     for (const [externalId, value] of Object.entries(projects)) {
       try {
         if (!value || typeof value !== "object" || Array.isArray(value)) continue;
@@ -2150,6 +2157,10 @@ export function startServer() {
         const threadId = normalizeSessionId(decodeURIComponent(path[2]));
         if (!threadId) throw new Error("session_required");
         return sendJson(response, 200, { workspace_path: sessionWorkspace(threadId) || "" });
+      }
+      if (url.pathname === "/api/session-relay/multi-root-starts" && method === "GET") {
+        if (relayRequest || !validAccessToken(bearerToken(request)) || mockupEnabled) return sendJson(response, 403, { error: "forbidden" });
+        return sendJson(response, 200, recentMultiRootStarts(store.db));
       }
       if (url.pathname === "/api/session-relay/catalog-ack" && method === "POST") {
         const body = await readBody(request);

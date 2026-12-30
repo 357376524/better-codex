@@ -1,3 +1,4 @@
+import { multiRootSessionFields } from "./multi-root.js";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
@@ -1118,6 +1119,7 @@ export class IssueWorker {
     const configFingerprint = this.sessionConfigFingerprint(issue.agent_id);
     const document = normalizeCodexSemanticDocument(semanticDocument, message, semanticReferences);
     return {
+      ...multiRootSessionFields(this.store.getProject(issue.project_id), workspacePath),
       workspace_path: workspacePath,
       title: `${issue.identifier} ${issue.title}`.trim().slice(0, 200),
       message,
