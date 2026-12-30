@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { execFileSync, spawn } from "node:child_process";
+import { promisify } from "node:util";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { accessSync, closeSync, constants, cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { isSea } from "node:sea";
@@ -341,9 +342,25 @@ function verifiedDesktopBridgeProcess(path = desktopBridgePidPath) {
 function desktopBridgePid() { return verifiedDesktopBridgeProcess()?.pid ?? null; }
 const desktopBridgeStartLockPath = `${desktopBridgePidPath}.start`;
 
+// The periodic watcher must not block Runtime requests while Windows queries CIM.
+async function verifiedDesktopBridgeForWatch() {
+  if (process.platform !== "win32") return verifiedDesktopBridgeProcess();
+  const value = readJsonFile<DesktopBridgeProcess>(desktopBridgePidPath);
+  if (!value || !Number.isSafeInteger(value.pid) || value.pid <= 0 || !processAlive(value.pid)) return null;
+  const script = "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $p=Get-CimInstance Win32_Process -Filter 'ProcessId = " + value.pid + "'; if ($p) { [pscustomobject]@{pid=$p.ProcessId; startedAt=$p.CreationDate.ToUniversalTime().ToString('o'); command=$p.CommandLine} | ConvertTo-Json -Compress }";
+  const { stdout } = await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script],
+    { encoding: "utf8", windowsHide: true, timeout: 15_000 });
+  if (!stdout.trim()) return null;
+  const info = JSON.parse(stdout);
+  const observed = { pid: info.pid, startedAt: Date.parse(info.startedAt), command: String(info.command ?? "").trim(), profile: betterCodexProfile, home: betterCodexHome };
+  if (!desktopBridgeIdentityMatches(value, observed)) return null;
+  const current = readJsonFile<DesktopBridgeProcess>(desktopBridgePidPath);
+  return current?.instanceId === value.instanceId && desktopBridgeIdentityMatches(current, observed) && processAlive(value.pid) ? current : null;
+}
+
 async function ensureDesktopBridge(portNumber: number) {
   if (process.env.NODE_TEST_CONTEXT || process.env.BETTER_CODEX_DISABLE_DESKTOP_BRIDGE === "1") return null;
-  const existing = verifiedDesktopBridgeProcess();
+  const existing = await verifiedDesktopBridgeForWatch();
   if (existing) return existing.pid;
   let lock: number;
   try { lock = openSync(desktopBridgeStartLockPath, "wx", 0o600); }

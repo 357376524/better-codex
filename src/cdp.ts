@@ -1,4 +1,5 @@
-import { execFileSync, spawn } from "node:child_process";
+import { promisify } from "node:util";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -246,7 +247,7 @@ export function darwinCdpListenerTrusted(listeners: Array<{ socket: string; uid:
     && listeners.some(listener => listener.executable.startsWith(`${application}/Contents/`));
 }
 
-function assertTrustedCdpListener(port: number) {
+async function assertTrustedCdpListener(port: number) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("cdp_port_invalid");
   if (process.platform === "win32") {
     const script = `$ErrorActionPreference = 'Stop'
@@ -261,7 +262,8 @@ $trusted = @($listeners | ForEach-Object {
 if ($trusted.Count -ne 1 -or $listeners.Count -ne 1) { exit 1 }
 Write-Output $trusted[0]`;
     try {
-      const result = execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", windowsHide: true, timeout: 5000 }).trim();
+      const { stdout } = await promisify(execFile)("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", windowsHide: true, timeout: 25_000 });
+      const result = stdout.trim();
       if (!/^\d+$/.test(result)) throw new Error("cdp_listener_untrusted");
       return;
     } catch {
@@ -305,13 +307,13 @@ Write-Output $trusted[0]`;
 }
 
 async function targets(port: number, timeoutMs = cdpHttpTimeoutMs, verifyListener = true) {
-  if (verifyListener) assertTrustedCdpListener(port);
+  if (verifyListener) await assertTrustedCdpListener(port);
   const values = await cdpJson<Target[]>(port, "/json/list", timeoutMs);
   return values.filter(target => target.type === "page" && target.webSocketDebuggerUrl && debuggerUrlAllowed(target.webSocketDebuggerUrl, port) && target.id && targetAllowed(target));
 }
 
 async function browserDebuggerUrl(port: number) {
-  assertTrustedCdpListener(port);
+  await assertTrustedCdpListener(port);
   const value = await cdpJson<{ webSocketDebuggerUrl?: unknown }>(port, "/json/version");
   if (typeof value.webSocketDebuggerUrl !== "string" || !debuggerUrlAllowed(value.webSocketDebuggerUrl, port)) throw new Error("cdp_browser_websocket_unavailable");
   return value.webSocketDebuggerUrl;
