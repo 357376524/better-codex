@@ -427,7 +427,7 @@ test("catalog discovery requires an existing renderer manager and retries a load
 });
 
 test("durable start command checkpoints thread and turn before acknowledging completion", async () => {
-  const fixtureValue = fixture({ command: { id: "start-test", issue_id: "issue-test", kind: "start", payload: { message: "original input" } } });
+  const fixtureValue = fixture({ command: { id: "start-test", issue_id: "issue-test", kind: "start", payload: { message: "original input", codex_project_id: "all", runtime_workspace_roots: ["/cli", "/server", "/shared"] } } });
   await flush();
   const checkpoints = fixtureValue.requests.filter(value => value.path === "/api/session-relay/commands/start-test/checkpoint");
   assert.equal(checkpoints.length, 2);
@@ -435,6 +435,10 @@ test("durable start command checkpoints thread and turn before acknowledging com
   assert.equal(JSON.parse(checkpoints[1].body).result.turn_id, "20000000-0000-4000-8000-000000000002");
   assert.equal(fixtureValue.requests.at(-1)?.path, "/api/session-relay/commands/start-test/complete");
   assert.equal(fixtureValue.appRequests.at(-1)?.params.input[0].text, "original input");
+  const start = fixtureValue.appRequests.find(request => request.method === "thread/start");
+  assert.equal(start?.params.projectId, "all");
+  assert.deepEqual(Array.from(start?.params.runtimeWorkspaceRoots), ["/cli", "/server", "/shared"]);
+  assert.deepEqual(Array.from(fixtureValue.appRequests.at(-1)?.params.runtimeWorkspaceRoots), ["/cli", "/server", "/shared"]);
   fixtureValue.window.__betterCodexDesktopBridge__.destroy();
 });
 

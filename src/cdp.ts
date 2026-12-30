@@ -1,5 +1,6 @@
 import { promisify } from "node:util";
 import { execFile, execFileSync, spawn } from "node:child_process";
+import { syncMultiRootSidebar } from "./multi-root.js";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -816,6 +817,7 @@ export async function cdpOpenThread(port: number, threadId: string) {
 }
 
 export async function watchDesktopBridge(port: number, accessToken: string) {
+  const assignedMultiRoot = new Set<string>();
   if (process.env.BETTER_CODEX_DISABLE_DESKTOP_BRIDGE === "1") throw new Error("desktop_bridge_disabled");
   const attached = new Map<string, { connection: Connection; identifier?: string; target: Target }>();
   let activeRuntimePort = 0;
@@ -953,6 +955,11 @@ export async function watchDesktopBridge(port: number, accessToken: string) {
             integrationObservations.delete(id);
             writeCompatibilityStatus({ state: "disabled", codexVersion: desktopVersion(), compatible: false, reason: "peer_profile_active", targetId: current.target.id, targetUrl: current.target.url, capabilities: null });
             continue;
+          }
+          try {
+            await syncMultiRootSidebar(activeRuntimePort, accessToken, assignedMultiRoot, expression => evaluate(current.connection, expression));
+          } catch (error) {
+            console.warn("multi_root_sidebar_check_failed", { targetId: id, error: error instanceof Error ? error.message : "unknown" });
           }
           integrationObservations.set(id, await inspectDesktopIntegration(current.connection, current.target, `http://127.0.0.1:${activeRuntimePort}`));
           if (!currentDesktopBridgeMatches(existing, `http://127.0.0.1:${activeRuntimePort}`)) {

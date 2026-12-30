@@ -209,6 +209,7 @@ async function resumePersistedThread(threadId, payload = null) {
       const params = { threadId: expected, excludeTurns: true };
       if (payload) {
         if (payload.workspace_path) params.cwd = String(payload.workspace_path);
+        if (payload.runtime_workspace_roots) params.runtimeWorkspaceRoots = payload.runtime_workspace_roots;
         if (payload.model) params.model = String(payload.model);
         if (payload.service_tier) params.serviceTier = String(payload.service_tier);
         params.approvalPolicy = String(payload.approval_policy || "on-request");
@@ -249,6 +250,7 @@ function turnStartParams(threadId, payload) {
         approvalsReviewer: String(payload.approvals_reviewer || "auto_review")
       };
       if (payload.workspace_path) params.cwd = String(payload.workspace_path);
+      if (payload.runtime_workspace_roots) params.runtimeWorkspaceRoots = payload.runtime_workspace_roots;
       if (payload.model) params.model = String(payload.model);
       if (payload.effort) params.effort = String(payload.effort);
       if (payload.service_tier) params.serviceTier = String(payload.service_tier);
@@ -389,6 +391,8 @@ async function executeSessionCommand(command) {
             sandbox: String(payload.sandbox_mode || "workspace-write")
           };
           if (payload.workspace_path) params.cwd = String(payload.workspace_path);
+          if (payload.codex_project_id) params.projectId = payload.codex_project_id;
+          if (payload.runtime_workspace_roots) params.runtimeWorkspaceRoots = payload.runtime_workspace_roots;
           if (payload.model) params.model = String(payload.model);
           if (payload.service_tier) params.serviceTier = String(payload.service_tier);
           if (payload.developer_instructions) params.developerInstructions = String(payload.developer_instructions);

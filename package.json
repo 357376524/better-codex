@@ -47,6 +47,7 @@
     "dist/mcp-schemas.js",
     "dist/scheduler-evaluation.js",
     "plugins/better-codex/**",
+    "dist/multi-root.js",
     "dist/model-catalog.js",
     "dist/native-commands.js",
     "dist/mockup.js",
